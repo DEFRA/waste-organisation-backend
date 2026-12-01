@@ -10,6 +10,15 @@ export const outputRelativePath = 'docs/spreadsheet-validation-rules.md'
 // Notes printed at the top of the document, before the column rules. Add further lines here.
 export const customContent = ['Please enter all data from row 9']
 
+// Errors that are not produced by the upload. Add further entries by sheet name and column letter.
+export const customErrors = [
+  {
+    sheetName: '7. Waste movement level',
+    column: 'C',
+    text: 'Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8'
+  }
+]
+
 // The downloadable workbook keeps these on separate rows. They are not in the service source.
 export const headerRows = { obligation: 5, columnName: 6, description: 7 }
 

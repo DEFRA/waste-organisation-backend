@@ -169,7 +169,7 @@ export const messageCatalogFrom = (utils) => {
   return catalog
 }
 
-export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {}, dropdownColumns = new Set() }) => {
+export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {}, dropdownColumns = new Set(), customErrors = [] }) => {
   const fields = []
   for (const [sheetName, worksheet] of Object.entries(catalogueEntry.worksheets)) {
     worksheet.mapping.forEach((entry, index) => {
@@ -214,6 +214,7 @@ export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribe
         customConstants: hasCustom(createNode) || hasCustom(updateNode) ? customErrorMessages(customConstants[apiPath]) : [],
         customAllowedValues,
         dropdown: dropdownColumns.has(`${sheetName}:${index}`),
+        customErrors: customErrors.filter((item) => item.sheetName === sheetName && item.column === columnLetters(index)).map((item) => item.text),
         examples
       })
     })
@@ -598,6 +599,9 @@ export const adviceFor = (field, fields, itemSheetName) => {
   lines.push(...schemaSentences(field, fields))
   lines.push(...readableMessages(field.customConstants ?? [], field.columnName, fields, field.sheetName, field.apiPath))
   lines.push(...validationPatternLines([...(field.validationRegexes ?? []), ...schemaPatternRegexes(field, fields)], field.patternSamples ?? []).map((text) => check(text)))
+  for (const text of field.customErrors ?? []) {
+    lines.push(error(text))
+  }
   const seen = new Set()
   return lines.filter((record) => {
     const key = `${record.kind}:${record.text}`

@@ -296,6 +296,22 @@ describe('spreadsheet validation docs', () => {
     expect(containers).toContain('select from dropdown')
   })
 
+  test('prints a custom error on the named sheet column', () => {
+    const reference = sectionOf(
+      render([
+        field({
+          sheetName: '7. Waste movement level',
+          columnLetter: 'C',
+          columnName: 'Your unique reference',
+          customErrors: ['Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8']
+        })
+      ]),
+      '7. Waste movement level, column C'
+    )
+    expect(reference.split('**Errors:**')[1]).toContain('Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8')
+    expect(reference.split('**Checks:**')[1].split('**Errors:**')[0]).not.toContain('Excel has changed')
+  })
+
   test('prints the custom notes before the column rules', () => {
     const text = render(movementFields())
     expect(text.startsWith('# Spreadsheet validation rules\n\nPlease enter all data from row 9\n\n- Workbook A1:')).toBe(true)

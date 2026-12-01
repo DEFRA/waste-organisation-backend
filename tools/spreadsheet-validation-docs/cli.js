@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import Excel from 'exceljs'
 import { simpleGit } from 'simple-git'
 import { buildSpreadsheetValidationMarkdown } from './render.js'
-import { cellValueText, customValidationExports, outputRelativePath, readOrganisationRulesFrom, readUtilsVersion, requireWorkbook, workbookRelativePath } from './catalogue.js'
+import { cellValueText, customErrors, customValidationExports, outputRelativePath, readOrganisationRulesFrom, readUtilsVersion, requireWorkbook, workbookRelativePath } from './catalogue.js'
 import { customConstantsFrom, joinSpreadsheetFields, messageCatalogFrom } from './schema-advice.js'
 import { patternSamplesFrom } from './patterns.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
@@ -163,7 +163,8 @@ const main = async () => {
       messageCatalog: messageCatalogFrom(utils),
       patternSamples: patternSamplesFrom(utils),
       customAllowedValues: customAllowedValuesFrom(utilsSources),
-      dropdownColumns: await dropdownColumnsFromWorkbook(workbookPath)
+      dropdownColumns: await dropdownColumnsFromWorkbook(workbookPath),
+      customErrors
     })
     const markdown = buildSpreadsheetValidationMarkdown({
       templateKey,
