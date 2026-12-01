@@ -26,6 +26,26 @@ export const customErrors = [
     sheetName: '7. Waste movement level',
     column: 'M',
     text: 'This must include an _ between each word.'
+  },
+  {
+    sheetName: '7. Waste movement level',
+    column: 'P',
+    text: 'This must include an _ between each word.'
+  },
+  {
+    sheetName: '8. Waste item level',
+    column: 'A',
+    text: 'It must match column C on sheet 7'
+  },
+  {
+    sheetName: '8. Waste item level',
+    column: 'A',
+    text: 'Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8'
+  },
+  {
+    sheetName: '8. Waste item level',
+    column: 'M',
+    text: 'Must have an _ between the words'
   }
 ]
 

@@ -564,7 +564,7 @@ const messageRecord = (message, columnName, itemSheetName) => {
 
 export const adviceFor = (field, fields, itemSheetName) => {
   if (field.errorColumn) {
-    return [check('This column is filled in after the upload. It lists any problems that were found. Do not type in it.')]
+    return [check('This column is filled in after the upload. It lists any problems that were found. Do not type in it.'), ...(field.customErrors ?? []).map((text) => error(text))]
   }
   const lines = []
   if (field.dropdown) {

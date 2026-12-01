@@ -426,6 +426,18 @@ describe('spreadsheet validation docs', () => {
     expect(movementSection('A')).toContain('Do not type in it.')
   })
 
+  test('keeps a custom error on the error column', () => {
+    const section = sectionOf(
+      render([
+        field({ sheetName: '8. Waste item level', columnLetter: 'A', columnName: 'Errors found in your Waste movements', errorColumn: true, customErrors: ['It must match column C on sheet 7'] }),
+        field({ sheetName: '8. Waste item level', columnLetter: 'B', columnName: 'Your unique reference' })
+      ]),
+      '8. Waste item level, column A'
+    )
+    expect(section).toContain('Do not type in it.')
+    expect(section.split('**Errors:**')[1]).toContain('It must match column C on sheet 7')
+  })
+
   test('skips empty mappings other than the error column', () => {
     expect(render(movementFields())).not.toContain('column E')
   })
