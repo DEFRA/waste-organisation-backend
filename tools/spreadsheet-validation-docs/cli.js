@@ -13,6 +13,7 @@ import { customConstantsFrom, joinSpreadsheetFields, messageCatalogFrom } from '
 import { patternSamplesFrom } from './patterns.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
 import { customAllowedValuesFrom } from './custom-values.js'
+import { dropdownColumnsFromWorkbook } from './dropdowns.js'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = path.resolve(import.meta.dirname, '../..')
@@ -161,7 +162,8 @@ const main = async () => {
       customConstants: customConstantsFrom(utils, sources),
       messageCatalog: messageCatalogFrom(utils),
       patternSamples: patternSamplesFrom(utils),
-      customAllowedValues: customAllowedValuesFrom(utilsSources)
+      customAllowedValues: customAllowedValuesFrom(utilsSources),
+      dropdownColumns: await dropdownColumnsFromWorkbook(workbookPath)
     })
     const markdown = buildSpreadsheetValidationMarkdown({
       templateKey,

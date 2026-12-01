@@ -8,6 +8,7 @@ import { validationPatternLines } from './patterns.js'
 import { buildSpreadsheetValidationMarkdown } from './render.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
 import { customAllowedValuesFrom } from './custom-values.js'
+import { dropdownColumnsFromWorkbook, dropdownColumnsFromXml } from './dropdowns.js'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 
@@ -282,6 +283,17 @@ const texts = (records) => records.map((record) => record.text)
 describe('spreadsheet validation docs', () => {
   test('records a required field from the schema', () => {
     expect(movementFields().find((item) => item.apiPath === 'receiver.siteName').presence.create.kind).toBe('required')
+  })
+
+  test('adds a dropdown check for columns that use a list', () => {
+    const columns = dropdownColumnsFromXml(
+      '<sheets><sheet name="8. Waste item level" r:id="rId1"/></sheets>',
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet9.xml"/></Relationships>',
+      new Map([['xl/worksheets/sheet9.xml', '<x14:dataValidation type="list" allowBlank="1"><xm:sqref>G9:G338 E9:E338</xm:sqref></x14:dataValidation><dataValidation type="list" sqref="B9:B20"/>']])
+    )
+    expect([...columns].sort()).toEqual(['8. Waste item level:2', '8. Waste item level:5', '8. Waste item level:7'])
+    const containers = texts(adviceFor(field({ columnName: 'Type of containers', dropdown: true }), [], '8. Waste item level'))
+    expect(containers).toContain('select from dropdown')
   })
 
   test('prints the custom notes before the column rules', () => {

@@ -169,7 +169,7 @@ export const messageCatalogFrom = (utils) => {
   return catalog
 }
 
-export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {} }) => {
+export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {}, dropdownColumns = new Set() }) => {
   const fields = []
   for (const [sheetName, worksheet] of Object.entries(catalogueEntry.worksheets)) {
     worksheet.mapping.forEach((entry, index) => {
@@ -213,6 +213,7 @@ export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribe
         patternSamples: [...patternSamples, ...(customConstants[apiPath]?.samples ?? [])],
         customConstants: hasCustom(createNode) || hasCustom(updateNode) ? customErrorMessages(customConstants[apiPath]) : [],
         customAllowedValues,
+        dropdown: dropdownColumns.has(`${sheetName}:${index}`),
         examples
       })
     })
@@ -565,6 +566,9 @@ export const adviceFor = (field, fields, itemSheetName) => {
     return [check('This column is filled in after the upload. It lists any problems that were found. Do not type in it.')]
   }
   const lines = []
+  if (field.dropdown) {
+    lines.push(check('select from dropdown'))
+  }
   for (const name of ['estVals', 'actVals', 'trueVals', 'falseVals']) {
     const values = field.parser?.lists?.[name]
     if (values) {
