@@ -16,6 +16,16 @@ export const customErrors = [
     sheetName: '7. Waste movement level',
     column: 'C',
     text: 'Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8'
+  },
+  {
+    sheetName: '7. Waste movement level',
+    column: 'F',
+    text: 'there needs to be a space between the first part of the post code and the second part of the postcode'
+  },
+  {
+    sheetName: '7. Waste movement level',
+    column: 'M',
+    text: 'This must include an _ between each word.'
   }
 ]
 
