@@ -1,3 +1,4 @@
+import { customContent } from './catalogue.js'
 import { adviceFor } from './schema-advice.js'
 
 const markOtherColumns = (text, fields, columnName) => {
@@ -96,6 +97,7 @@ export const buildSpreadsheetValidationMarkdown = ({ templateKey, workbookPath, 
   const lines = [
     '# Spreadsheet validation rules',
     '',
+    ...customContent.flatMap((line) => [line, '']),
     `- Workbook A1: ${templateKey}`,
     `- Workbook path: ${workbookPath}`,
     `- Organisation backend tag: ${organisationTag}`,

@@ -284,6 +284,11 @@ describe('spreadsheet validation docs', () => {
     expect(movementFields().find((item) => item.apiPath === 'receiver.siteName').presence.create.kind).toBe('required')
   })
 
+  test('prints the custom notes before the column rules', () => {
+    const text = render(movementFields())
+    expect(text.startsWith('# Spreadsheet validation rules\n\nPlease enter all data from row 9\n\n- Workbook A1:')).toBe(true)
+  })
+
   test('renders a required field without api wording', () => {
     const site = movementSection('B')
     expect(site).toContain('**Column name:** Site name')
