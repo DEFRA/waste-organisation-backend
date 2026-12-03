@@ -3,6 +3,7 @@ import { initialiseServer, stopServer } from '../common/helpers/initialse-test-s
 import { orgCollection } from '../repositories/organisation.js'
 import { setMissingCreatedAtAndUpdatedAtOrganisationFields } from '../../migrations/20261104090000-set-missing-org-timestamps.js'
 import { deleteOrganisationsWithNullId } from '../../migrations/20261126110000-delete-null-organisation.js'
+import { deleteOrganisationsWithUndefinedStringId } from '../../migrations/20261203110000-delete-literal-undefined-organisation.js'
 import { randomUUID } from 'node:crypto'
 import { runDbMigrations } from './mongodb.js'
 import { createLockManager, acquireLockWithWait } from './mongo-lock.js'
@@ -136,6 +137,64 @@ describe('#setMissingCreatedAtAndUpdatedAtOrganisationFields', () => {
       await expect(deleteOrganisationsWithNullId(server.db, mockLogger)).rejects.toThrow('expected at most 1 organisation with null organisationId, found 2')
 
       expect(await orgs().countDocuments({ _id: { $in: [nullOrg1._id, nullOrg2._id] } })).toBe(2)
+    })
+  })
+
+  describe('delete-literal-undefined-organisation migration', () => {
+    const orgs = () => server.db.collection(orgCollection)
+    const org = (fields) => ({ _id: new ObjectId(), apiCodes: [{ code: randomUUID() }], ...fields })
+
+    /* These run against the shared test db, so remove anything they insert. */
+    let inserted
+    beforeEach(() => {
+      inserted = []
+    })
+    afterEach(async () => {
+      await orgs().deleteMany({ _id: { $in: inserted } })
+    })
+    const insert = async (...docs) => {
+      inserted.push(...docs.map(({ _id }) => _id))
+      await orgs().insertMany(docs)
+    }
+
+    test('deletes the one organisation whose organisationId is the string "undefined", and leaves the rest', async () => {
+      const undefinedOrg = org({ organisationId: 'undefined' })
+      const validOrg = org({ organisationId: randomUUID() })
+      await insert(undefinedOrg, validOrg)
+
+      await deleteOrganisationsWithUndefinedStringId(server.db, mockLogger)
+
+      expect(await orgs().findOne({ _id: undefinedOrg._id })).toBeNull()
+      expect(await orgs().findOne({ _id: validOrg._id })).not.toBeNull()
+    })
+
+    test('leaves organisations with a null or missing organisationId alone', async () => {
+      const nullOrg = org({ organisationId: null })
+      const missingOrg = org({})
+      await insert(nullOrg, missingOrg)
+
+      await deleteOrganisationsWithUndefinedStringId(server.db, mockLogger)
+
+      expect(await orgs().countDocuments({ _id: { $in: [nullOrg._id, missingOrg._id] } })).toBe(2)
+    })
+
+    test('does nothing when no organisation has the string "undefined" as its organisationId', async () => {
+      const validOrg = org({ organisationId: randomUUID() })
+      await insert(validOrg)
+
+      await deleteOrganisationsWithUndefinedStringId(server.db, mockLogger)
+
+      expect(await orgs().findOne({ _id: validOrg._id })).not.toBeNull()
+    })
+
+    test('aborts without deleting anything when more than one organisation has the string "undefined" as its organisationId', async () => {
+      const undefinedOrg1 = org({ organisationId: 'undefined' })
+      const undefinedOrg2 = org({ organisationId: 'undefined' })
+      await insert(undefinedOrg1, undefinedOrg2)
+
+      await expect(deleteOrganisationsWithUndefinedStringId(server.db, mockLogger)).rejects.toThrow("expected at most 1 organisation with 'undefined' organisationId, found 2")
+
+      expect(await orgs().countDocuments({ _id: { $in: [undefinedOrg1._id, undefinedOrg2._id] } })).toBe(2)
     })
   })
 
