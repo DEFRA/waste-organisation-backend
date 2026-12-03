@@ -171,7 +171,20 @@ export const messageCatalogFrom = (utils) => {
 
 const catalogueLists = new Set(['ewcCodes', 'code'])
 
-export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {}, dropdownColumns = new Set(), dropdownLists = new Map(), customErrors = [] }) => {
+export const joinSpreadsheetFields = ({
+  catalogueEntry,
+  cellText,
+  createDescribed,
+  updateDescribed,
+  parsers,
+  customConstants = {},
+  messageCatalog = {},
+  patternSamples = [],
+  customAllowedValues = {},
+  dropdownColumns = new Set(),
+  dropdownLists = new Map(),
+  customErrors = []
+}) => {
   const fields = []
   for (const [sheetName, worksheet] of Object.entries(catalogueEntry.worksheets)) {
     worksheet.mapping.forEach((entry, index) => {
@@ -497,7 +510,16 @@ const schemaSentences = (field, fields) => {
             .at(-1)
         ]
       : null
-    if (customValues?.length && !catalogueLists.has(path.split('.').filter((part) => part !== '*').at(-1)) && !field.dropdownLabels?.length) {
+    if (
+      customValues?.length &&
+      !catalogueLists.has(
+        path
+          .split('.')
+          .filter((part) => part !== '*')
+          .at(-1)
+      ) &&
+      !field.dropdownLabels?.length
+    ) {
       lines.push(check(`The upload accepts: ${customValues.join(', ')}.`))
     }
     const stated = new Set()
