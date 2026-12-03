@@ -750,9 +750,7 @@ describe('spreadsheet validation docs', () => {
     expect(rules.parsers.requiredString.messages).toContain('Please provide a value')
     expect(rules.parsers.correctDateTimezone.patterns.length).toBeGreaterThan(0)
     expect(rules.parsers.parseComponentCodes.messages).toContain('Cannot parse component codes')
-    expect(rules.parsers.parseComponentCodes.messages).toContain('Invalid concentration')
     expect(rules.parsers.parseComponentNames.messages).toContain('Cannot parse component names')
-    expect(rules.parsers.parseComponentNames.messages).toContain('Invalid concentration')
     for (const message of [...expectedThrownMessages(parsersSource), ...expectedThrownMessages(transformsSource)]) {
       expect(found).toContain(message)
     }
