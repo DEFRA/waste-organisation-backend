@@ -8,7 +8,7 @@ import { validationPatternLines } from './patterns.js'
 import { buildSpreadsheetValidationMarkdown } from './render.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
 import { customAllowedValuesFrom } from './custom-values.js'
-import { dropdownColumnsFromWorkbook, dropdownColumnsFromXml, dropdownListsFromCells } from './dropdowns.js'
+import { dropdownColumnsFromXml, dropdownListsFromCells } from './dropdowns.js'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 
