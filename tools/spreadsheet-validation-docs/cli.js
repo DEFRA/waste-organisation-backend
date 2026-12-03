@@ -13,7 +13,7 @@ import { customConstantsFrom, joinSpreadsheetFields, messageCatalogFrom } from '
 import { patternSamplesFrom } from './patterns.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
 import { customAllowedValuesFrom } from './custom-values.js'
-import { dropdownColumnsFromWorkbook } from './dropdowns.js'
+import { dropdownColumnsFromWorkbook, dropdownListsFromCells } from './dropdowns.js'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = path.resolve(import.meta.dirname, '../..')
@@ -93,7 +93,9 @@ const readTemplateWorkbook = async (workbookPath) => {
     }
     return cellValueText(worksheet.getRow(row).getCell(column).value)
   }
-  return { templateKey, cellText }
+  const dropdownSheet = workbook.getWorksheet('Data dropdowns')
+  const dropdownLists = dropdownListsFromCells((row, column) => (dropdownSheet ? cellValueText(dropdownSheet.getRow(row).getCell(column).value) : ''))
+  return { templateKey, cellText, dropdownLists }
 }
 
 const main = async () => {
@@ -142,8 +144,8 @@ const main = async () => {
     }
     const Joi = await importJoi(utilsDir)
     const { catalogue, parsers } = await readOrganisationRulesFrom(orgDir)
-    const { templateKey, cellText } = await readTemplateWorkbook(workbookPath)
-    const catalogueEntry = catalogue[templateKey]
+    const { templateKey, cellText, dropdownLists } = await readTemplateWorkbook(workbookPath)
+    const catalogueEntry = catalogue[templateKey === 'Report receipt of waste v1.1' ? 'Report receipt of waste' : templateKey]
     if (catalogueEntry == null) {
       throw new Error(`Unknown template key '${templateKey}'`)
     }
@@ -164,6 +166,7 @@ const main = async () => {
       patternSamples: patternSamplesFrom(utils),
       customAllowedValues: customAllowedValuesFrom(utilsSources),
       dropdownColumns: await dropdownColumnsFromWorkbook(workbookPath),
+      dropdownLists,
       customErrors
     })
     const markdown = buildSpreadsheetValidationMarkdown({

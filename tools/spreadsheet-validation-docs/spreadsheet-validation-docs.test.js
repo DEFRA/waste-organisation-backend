@@ -2,13 +2,13 @@ import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import * as acorn from 'acorn'
 import { base, full, recursive } from 'acorn-walk'
-import { readOrganisationRules, requireWorkbook, workbookRelativePath } from './catalogue.js'
+import { customErrors, readOrganisationRules, requireWorkbook, workbookRelativePath } from './catalogue.js'
 import { adviceFor, customConstantsFrom, joinSpreadsheetFields, messageCatalogFrom } from './schema-advice.js'
 import { validationPatternLines } from './patterns.js'
 import { buildSpreadsheetValidationMarkdown } from './render.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
 import { customAllowedValuesFrom } from './custom-values.js'
-import { dropdownColumnsFromWorkbook, dropdownColumnsFromXml } from './dropdowns.js'
+import { dropdownColumnsFromWorkbook, dropdownColumnsFromXml, dropdownListsFromCells } from './dropdowns.js'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 
@@ -859,6 +859,121 @@ describe('spreadsheet validation docs', () => {
       )
     )
     expect(containers).toContain('The upload accepts: BAG, BAL.')
+  })
+
+  test('says to select yes or no when the dropdown is a yes or no list', () => {
+    const estimate = texts(adviceFor(field({ columnName: 'Is the waste weight estimated?', dropdown: true, parser: parserFacts([], [], { estVals: ['yes'], actVals: ['no'] }) }), [], '8. Waste item level'))
+    expect(estimate).toContain('Select yes or no from the dropdown')
+    expect(estimate).not.toContain('select from dropdown')
+  })
+
+  test('names an optional space in a postcode pattern', () => {
+    const lines = validationPatternLines([/^(?:D6W|[AC-FHKNPRTV-Y]\d{2}) ?[0-9AC-FHKNPRTV-Y]{4}$/i], ['P85 YH98']).join('\n')
+    expect(lines).toContain('an optional space, then four letters or digits')
+    expect(lines).not.toMatch(/optional\s+,/)
+  })
+
+  test('joins the site postcode format error with the space note', () => {
+    const text = customErrors.find((item) => item.sheetName === '7. Waste movement level' && item.column === 'F').text
+    const records = texts(
+      adviceFor(
+        field({
+          columnName: 'Site postcode',
+          customErrors: [text],
+          schema: {
+            create: {
+              type: 'string',
+              rules: [{ name: 'pattern', message: { template: '{{#label}} must be in valid UK format' }, args: { regex: '/^post$/' } }]
+            }
+          }
+        }),
+        [],
+        '8. Waste item level'
+      )
+    )
+    expect(records.filter((item) => item.includes('valid UK format'))).toEqual([text])
+  })
+
+  test('points an empty allowed-value error at the column that lists them', () => {
+    const reason = field({ columnLetter: 'M', columnName: 'Give reasons for not having a consignment number', apiPath: 'reasonForNoConsignmentCode' })
+    const code = field({
+      columnLetter: 'L',
+      columnName: 'Hazardous waste consignment code',
+      apiPath: 'hazardousWasteConsignmentCode',
+      customConstants: ['"reasonForNoConsignmentCode" must be one of:']
+    })
+    expect(texts(adviceFor(code, [code, reason], '8. Waste item level'))).toContain('Give reasons for not having a consignment number must be one of (see column M)')
+  })
+
+  test('puts the unique reference errors on sheet 8 column B', () => {
+    const item = customErrors.filter((entry) => entry.sheetName === '8. Waste item level')
+    expect(item.filter((entry) => entry.column === 'A')).toEqual([])
+    expect(item.filter((entry) => entry.column === 'B').map((entry) => entry.text)).toEqual(['It must match column C on 7', 'Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8'])
+  })
+
+  test('leaves the official EWC and POP catalogues out of the checks', () => {
+    const ewc = texts(
+      adviceFor(
+        field({
+          columnName: 'EWC code',
+          apiPath: 'wasteItems.ewcCodes',
+          customAllowedValues: { ewcCodes: ['010101', '010102'] },
+          schema: { create: { type: 'array', items: [{ type: 'string', rules: [{ name: 'custom' }] }] } }
+        }),
+        [],
+        '8. Waste item level'
+      )
+    )
+    expect(ewc.join('\n')).not.toContain('010101')
+    const pops = texts(
+      adviceFor(
+        field({
+          columnName: 'POP code & concentration value',
+          apiPath: 'wasteItems.pops.components',
+          customAllowedValues: { code: ['END', 'HCBD'] },
+          schema: { create: { type: 'array', items: [{ type: 'object', keys: { code: { type: 'string', rules: [{ name: 'custom' }] } } }] } }
+        }),
+        [],
+        '8. Waste item level'
+      )
+    )
+    expect(pops.join('\n')).not.toContain('The upload accepts: END, HCBD.')
+  })
+
+  test('reads bracketed dropdown labels as examples and leaves out the code list', () => {
+    const lists = dropdownListsFromCells((row, column) => {
+      const grid = {
+        2: { 12: 'Type of containers', 16: 'Weight estimated' },
+        3: { 12: '[BAG] Bag / Sack (for example,rubble bag, refuse sack)', 16: 'Yes' },
+        4: { 12: '[BAL] Bale', 16: 'No' }
+      }
+      return grid[row]?.[column] ?? ''
+    })
+    expect([...lists.keys()]).toEqual(['Type of containers', 'Weight estimated'])
+    const fields = joinSpreadsheetFields({
+      catalogueEntry: {
+        worksheets: {
+          '8. Waste item level': {
+            target: 'items',
+            mapping: [null, null, null, null, null, null, null, { path: ['typeOfContainers'], parserName: null }]
+          }
+        },
+        transformRules: []
+      },
+      cellText: (_sheet, row, column) => (row === 6 && column === 7 ? 'Type of containers' : row === 7 && column === 7 ? 'For example, large industrial skips' : ''),
+      createDescribed: {
+        type: 'object',
+        keys: { wasteItems: { type: 'array', items: [{ type: 'object', keys: { typeOfContainers: { type: 'string', rules: [{ name: 'custom' }] } } }] } }
+      },
+      updateDescribed: {},
+      parsers: {},
+      customAllowedValues: { typeOfContainers: ['BAG', 'BAL'] },
+      dropdownLists: lists
+    })
+    const containers = fields.find((item) => item.columnName === 'Type of containers')
+    expect(containers.examples).toEqual(['For example, large industrial skips', '[BAG] Bag / Sack (for example,rubble bag, refuse sack)', '[BAL] Bale'])
+    expect(texts(adviceFor(containers, fields, '8. Waste item level')).join('\n')).not.toContain('The upload accepts: BAG, BAL.')
+    expect(sectionOf(render(fields), '8. Waste item level, column G')).toContain('[BAG] Bag / Sack (for example,rubble bag, refuse sack)')
   })
 
   test('reports the status when Confluence rejects the update', async () => {

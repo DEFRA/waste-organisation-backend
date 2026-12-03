@@ -169,7 +169,9 @@ export const messageCatalogFrom = (utils) => {
   return catalog
 }
 
-export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {}, dropdownColumns = new Set(), customErrors = [] }) => {
+const catalogueLists = new Set(['ewcCodes', 'code'])
+
+export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribed, updateDescribed, parsers, customConstants = {}, messageCatalog = {}, patternSamples = [], customAllowedValues = {}, dropdownColumns = new Set(), dropdownLists = new Map(), customErrors = [] }) => {
   const fields = []
   for (const [sheetName, worksheet] of Object.entries(catalogueEntry.worksheets)) {
     worksheet.mapping.forEach((entry, index) => {
@@ -190,11 +192,13 @@ export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribe
       const updateNode = updateChain.at(-1) ?? null
       const description = textAt(cellText, sheetName, headerRows.description, index)
       const parser = parsers[entry?.parserName] ?? null
-      const examples = [...new Set(exampleSentences(description))]
+      const columnName = textAt(cellText, sheetName, headerRows.columnName, index)
+      const dropdownLabels = (dropdownLists.get(columnName) ?? []).filter((value) => value.startsWith('['))
+      const examples = [...new Set([...exampleSentences(description), ...dropdownLabels])]
       fields.push({
         sheetName,
         columnLetter: columnLetters(index),
-        columnName: textAt(cellText, sheetName, headerRows.columnName, index),
+        columnName,
         obligation: textAt(cellText, sheetName, headerRows.obligation, index),
         description,
         apiPath,
@@ -214,6 +218,7 @@ export const joinSpreadsheetFields = ({ catalogueEntry, cellText, createDescribe
         customConstants: hasCustom(createNode) || hasCustom(updateNode) ? customErrorMessages(customConstants[apiPath]) : [],
         customAllowedValues,
         dropdown: dropdownColumns.has(`${sheetName}:${index}`),
+        dropdownLabels,
         customErrors: customErrors.filter((item) => item.sheetName === sheetName && item.column === columnLetters(index)).map((item) => item.text),
         examples
       })
@@ -357,6 +362,13 @@ const readable = (text, columnName, fields, sheetName, apiPath) => {
   if (!sentence || sentence.includes('{{') || sentence.includes('[*]') || sentence.includes('\\d') || sentence.startsWith('/')) {
     return null
   }
+  const listedElsewhere = sentence.match(/^(.*) must be one of:$/)
+  if (listedElsewhere) {
+    const other = fields.find((item) => item.columnName === listedElsewhere[1])
+    if (other) {
+      return `${listedElsewhere[1]} must be one of (see column ${other.columnLetter})`
+    }
+  }
   return sentence
 }
 
@@ -485,7 +497,7 @@ const schemaSentences = (field, fields) => {
             .at(-1)
         ]
       : null
-    if (customValues?.length) {
+    if (customValues?.length && !catalogueLists.has(path.split('.').filter((part) => part !== '*').at(-1)) && !field.dropdownLabels?.length) {
       lines.push(check(`The upload accepts: ${customValues.join(', ')}.`))
     }
     const stated = new Set()
@@ -568,7 +580,8 @@ export const adviceFor = (field, fields, itemSheetName) => {
   }
   const lines = []
   if (field.dropdown) {
-    lines.push(check('select from dropdown'))
+    const yesOrNo = field.parser?.lists?.trueVals || field.parser?.lists?.estVals
+    lines.push(check(yesOrNo ? 'Select yes or no from the dropdown' : 'select from dropdown'))
   }
   for (const name of ['estVals', 'actVals', 'trueVals', 'falseVals']) {
     const values = field.parser?.lists?.[name]
@@ -602,8 +615,12 @@ export const adviceFor = (field, fields, itemSheetName) => {
   for (const text of field.customErrors ?? []) {
     lines.push(error(text))
   }
+  const customTexts = field.customErrors ?? []
   const seen = new Set()
   return lines.filter((record) => {
+    if (record.kind === 'error' && customTexts.some((text) => text.startsWith(`${record.text}.`))) {
+      return false
+    }
     const key = `${record.kind}:${record.text}`
     if (seen.has(key)) {
       return false

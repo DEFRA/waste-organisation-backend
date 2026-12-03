@@ -204,6 +204,9 @@ const describeRepeat = (body, min, max) => {
     return body.value.repeat(min)
   }
   if (body.type === 'lit' && min === 0 && max === 1) {
+    if (body.value.trim() === '') {
+      return body.value.length === 1 ? 'an optional space' : `an optional ${countWord(body.value.length)} spaces`
+    }
     return `an optional ${body.value}`
   }
   const singular = body.type === 'digit' ? 'digit' : body.type === 'letter' ? 'letter' : (body.label ?? describePatternNode(body))

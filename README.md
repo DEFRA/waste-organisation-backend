@@ -137,7 +137,7 @@ The first argument is an organisation-backend tag. The second is a movement-back
 The workbook is read from a sibling checkout of waste-organisation-frontend:
 
 ```text
-../waste-organisation-frontend/src/server/spreadsheet/downloadSpreadsheet/templates/receipt-of-waste-template.xlsx
+../waste-organisation-frontend/src/server/spreadsheet/downloadSpreadsheet/templates/receipt-of-waste-template-v1.1.xlsx
 ```
 
 The command writes `docs/spreadsheet-validation-rules.md`. That file is generated for a chosen pair of tags and is not committed. `docs/` is listed in `.gitignore`.

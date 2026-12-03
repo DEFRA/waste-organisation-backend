@@ -73,6 +73,28 @@ export const dropdownColumnsFromXml = (workbookXml, relationshipsXml, worksheetX
   return columns
 }
 
+export const dropdownListsFromCells = (cellAt) => {
+  const lists = new Map()
+  for (let column = 1; column <= 40; column += 1) {
+    const header = String(cellAt(2, column) ?? '').trim()
+    if (!header) {
+      continue
+    }
+    const values = []
+    for (let row = 3; row <= 200; row += 1) {
+      const value = String(cellAt(row, column) ?? '').trim()
+      if (!value) {
+        break
+      }
+      values.push(value)
+    }
+    if (values.length > 0) {
+      lists.set(header, values)
+    }
+  }
+  return lists
+}
+
 export const dropdownColumnsFromWorkbook = async (workbookPath) => {
   const zip = await JSZip.loadAsync(await readFile(workbookPath))
   const text = async (name) => zip.file(name)?.async('string')

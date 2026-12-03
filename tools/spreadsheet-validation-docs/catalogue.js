@@ -3,7 +3,7 @@ import path from 'node:path'
 import * as acorn from 'acorn'
 import { base, full, recursive } from 'acorn-walk'
 
-export const workbookRelativePath = '../waste-organisation-frontend/src/server/spreadsheet/downloadSpreadsheet/templates/receipt-of-waste-template.xlsx'
+export const workbookRelativePath = '../waste-organisation-frontend/src/server/spreadsheet/downloadSpreadsheet/templates/receipt-of-waste-template-v1.1.xlsx'
 
 export const outputRelativePath = 'docs/spreadsheet-validation-rules.md'
 
@@ -20,7 +20,7 @@ export const customErrors = [
   {
     sheetName: '7. Waste movement level',
     column: 'F',
-    text: 'there needs to be a space between the first part of the post code and the second part of the postcode'
+    text: 'Site postcode must be in valid UK format. I.e. there needs to be a space between the first part of the post code and the second part of the postcode'
   },
   {
     sheetName: '7. Waste movement level',
@@ -34,12 +34,12 @@ export const customErrors = [
   },
   {
     sheetName: '8. Waste item level',
-    column: 'A',
-    text: 'It must match column C on sheet 7'
+    column: 'B',
+    text: 'It must match column C on 7'
   },
   {
     sheetName: '8. Waste item level',
-    column: 'A',
+    column: 'B',
     text: 'Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8'
   },
   {
