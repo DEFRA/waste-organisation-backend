@@ -27,6 +27,8 @@ Run from the repository root with the Node version in [.nvmrc](./.nvmrc). [packa
 
 Keep tests alongside the implementation as `*.test.js`. For route tests, [src/routes/organisation.test.js](./src/routes/organisation.test.js) shows how to use `initialiseServer()` and `server.inject()` without a listening HTTP server. [vitest.config.js](./vitest.config.js) loads the shared MongoDB memory-server and fetch-mock setup. The Notify integration tests are skipped when `GOV_NOTIFY_KEY` is unset.
 
+`mongodb-memory-server` binds a local port during Vitest runs; execute `npm test` / `npx vitest` outside sandboxed shells (or with `--fileParallelism=false` if parallel workers contend on startup).
+
 **Changelog:** There is no tracked changelog file or per-PR entry; recent merged PRs record changes in their descriptions and Git history.
 
 ## Scoped AGENTS.md
