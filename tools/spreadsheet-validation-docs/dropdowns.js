@@ -15,27 +15,31 @@ const columnsInReference = (reference) => {
 
 const columnsInSqref = (sqref) => sqref.split(/\s+/).flatMap(columnsInReference)
 
-const listColumnsInSheet = (xml) => {
-  const columns = new Set()
-  for (const tag of xml.matchAll(/<dataValidation\b([^>]*?)\/?>/g)) {
-    if (!tag[1].includes('type="list"')) {
-      continue
+const dataDropdownColumn = (formula) => {
+  const match = String(formula).match(/'Data dropdowns'!\$([A-Z]+)\$/)
+  return match ? columnNumber(match[1]) : null
+}
+
+const listValidationsInSheet = (xml) => {
+  const found = []
+  const add = (sqref, formula) => {
+    for (const column of columnsInSqref(sqref)) {
+      found.push({ column, formula })
     }
-    const sqref = tag[1].match(/\bsqref="([^"]+)"/)
-    for (const column of columnsInSqref(sqref?.[1] ?? '')) {
-      columns.add(column)
+  }
+  for (const tag of xml.matchAll(/<dataValidation\b([^>]*?)\/?>/g)) {
+    if (tag[1].includes('type="list"')) {
+      add(tag[1].match(/\bsqref="([^"]+)"/)?.[1] ?? '', tag[1].match(/\bformula1="([^"]*)"/)?.[1] ?? '')
     }
   }
   for (const block of xml.matchAll(/<x14:dataValidation\b([^>]*)>([\s\S]*?)<\/x14:dataValidation>/g)) {
     if (!block[1].includes('type="list"')) {
       continue
     }
-    const sqref = block[2].match(/<xm:sqref>([^<]+)<\/xm:sqref>/)
-    for (const column of columnsInSqref(sqref?.[1] ?? '')) {
-      columns.add(column)
-    }
+    const formula = [...block[2].matchAll(/<xm:f>([^<]*)<\/xm:f>/g)].map((match) => match[1]).find((item) => item.includes('Data dropdowns')) ?? ''
+    add(block[2].match(/<xm:sqref>([^<]+)<\/xm:sqref>/)?.[1] ?? '', formula)
   }
-  return columns
+  return found
 }
 
 const sheetFiles = (workbookXml, relationshipsXml) => {
@@ -66,20 +70,33 @@ export const dropdownColumnsFromXml = (workbookXml, relationshipsXml, worksheetX
     if (!xml) {
       continue
     }
-    for (const column of listColumnsInSheet(xml)) {
+    for (const { column } of listValidationsInSheet(xml)) {
       columns.add(`${name}:${column}`)
     }
   }
   return columns
 }
 
-export const dropdownListsFromCells = (cellAt) => {
-  const lists = new Map()
-  for (let column = 1; column <= 40; column += 1) {
-    const header = String(cellAt(2, column) ?? '').trim()
-    if (!header) {
+export const dropdownSourcesFromXml = (workbookXml, relationshipsXml, worksheetXml) => {
+  const sources = new Map()
+  for (const [name, file] of sheetFiles(workbookXml, relationshipsXml)) {
+    const xml = worksheetXml.get(file)
+    if (!xml) {
       continue
     }
+    for (const { column, formula } of listValidationsInSheet(xml)) {
+      const source = dataDropdownColumn(formula)
+      if (source) {
+        sources.set(`${name}:${column}`, source)
+      }
+    }
+  }
+  return sources
+}
+
+export const dropdownValuesByColumn = (cellAt) => {
+  const lists = new Map()
+  for (let column = 1; column <= 40; column += 1) {
     const values = []
     for (let row = 3; row <= 200; row += 1) {
       const value = String(cellAt(row, column) ?? '').trim()
@@ -89,7 +106,7 @@ export const dropdownListsFromCells = (cellAt) => {
       values.push(value)
     }
     if (values.length > 0) {
-      lists.set(header, values)
+      lists.set(column, values)
     }
   }
   return lists
@@ -106,5 +123,8 @@ export const dropdownColumnsFromWorkbook = async (workbookPath) => {
       worksheetXml.set(file, await text(file))
     }
   }
-  return dropdownColumnsFromXml(workbookXml ?? '', relationshipsXml ?? '', worksheetXml)
+  return {
+    columns: dropdownColumnsFromXml(workbookXml ?? '', relationshipsXml ?? '', worksheetXml),
+    sources: dropdownSourcesFromXml(workbookXml ?? '', relationshipsXml ?? '', worksheetXml)
+  }
 }

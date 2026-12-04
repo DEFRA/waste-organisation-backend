@@ -37,39 +37,48 @@ export const regexesInSource = (source) => {
   return { regexes: unique, samples }
 }
 
-export const parserSentences = (parser, columnName) => {
-  if (!parser) {
-    return []
+const commaOrSemicolon = 'More than one value can be entered, separated by a comma or a semicolon.'
+
+const semicolon = 'More than one value can be entered, separated by a semicolon.'
+
+const bracketCode = 'A code in square brackets at the start of the cell is used. Text after the code is ignored.'
+
+const hazardousProperty = 'A hazardous property code is written as HP followed by a number. Spaces or underscores between HP and the number are ignored.'
+
+const wholeItem = 'A code on its own applies to the whole item. Otherwise each entry is a code, an amount, a unit, and whether the amount is estimated, separated by = signs. Several entries are separated by semicolons.'
+
+const concentration = 'Each entry is a code or name, an equals sign, and a concentration. Several entries are separated by semicolons.'
+
+const sentencesForParser = (parserName, columnName) => {
+  const date = `${columnName} is read as a date written day/month/year. A time can be included. A year-month-day date is also accepted.`
+  const sentences = {
+    parseEWCCodes: [commaOrSemicolon],
+    parseHazCodes: [commaOrSemicolon, hazardousProperty],
+    parseRegStatements: [commaOrSemicolon],
+    correctDateTimezone: [date],
+    parseContainerType: [bracketCode],
+    parseComponentCodes: [semicolon, concentration],
+    parseComponentNames: [semicolon, concentration],
+    parseDisposalCodes: [semicolon, wholeItem]
   }
-  const lines = []
-  const patterns = parser.patterns ?? []
-  const has = (part) => patterns.some((pattern) => pattern.includes(part))
-  if (has('[,;]')) {
-    lines.push(check('More than one value can be entered, separated by a comma or a semicolon.'))
-  } else if (patterns.some((pattern) => pattern === '/;/')) {
-    lines.push(check('More than one value can be entered, separated by a semicolon.'))
-  }
-  if (has('\\d{4}')) {
-    lines.push(check(`${columnName} is read as a date written day/month/year. A time can be included. A year-month-day date is also accepted.`))
-  }
-  if (has('\\[')) {
-    lines.push(check('A code in square brackets at the start of the cell is used. Text after the code is ignored.'))
-  }
-  if (has('HP')) {
-    lines.push(check('A hazardous property code is written as HP followed by a number. Spaces or underscores between HP and the number are ignored.'))
-  }
-  if (parser.lists?.metricConversions) {
-    const grouped = Object.groupBy(Object.entries(parser.lists.metricConversions), ([, target]) => target)
+  return sentences[parserName] ?? []
+}
+
+export const parserSentences = (parser, columnName, parserName) => {
+  const lines = sentencesForParser(parserName, columnName).map((sentence) => check(sentence))
+  const conversions = parser?.lists?.metricConversions
+  if (conversions) {
+    const grouped = Object.groupBy(Object.entries(conversions), ([, target]) => target)
     const parts = Object.entries(grouped).map(([target, pairs]) => `${pairs.map(([source]) => source).join(' or ')} (read as ${target})`)
     if (parts.length > 0) {
-      lines.push(check(`A weight unit can be written as ${parts.join(', ')}.`))
+      const weight = check(`A weight unit can be written as ${parts.join(', ')}.`)
+      const wholeItemSentence = lines.findIndex((record) => record.text === wholeItem)
+      if (wholeItemSentence >= 0) {
+        lines.splice(wholeItemSentence, 0, weight)
+      } else {
+        lines.push(weight)
+      }
     }
-    if (has('[A-Z]')) {
-      lines.push(check('A code on its own applies to the whole item. Otherwise each entry is a code, an amount, a unit, and whether the amount is estimated, separated by = signs. Several entries are separated by semicolons.'))
-    }
-  }
-  if (has('[^=]')) {
-    lines.push(check('Each entry is a code or name, an equals sign, and a concentration. Several entries are separated by semicolons.'))
   }
   return lines
 }

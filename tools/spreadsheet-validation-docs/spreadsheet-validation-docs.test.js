@@ -7,8 +7,7 @@ import { adviceFor, customConstantsFrom, joinSpreadsheetFields, messageCatalogFr
 import { validationPatternLines } from './patterns.js'
 import { buildSpreadsheetValidationMarkdown } from './render.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
-import { customAllowedValuesFrom } from './custom-values.js'
-import { dropdownColumnsFromXml, dropdownListsFromCells } from './dropdowns.js'
+import { dropdownColumnsFromXml, dropdownSourcesFromXml, dropdownValuesByColumn } from './dropdowns.js'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 
@@ -274,7 +273,7 @@ const sectionOf = (text, heading) => text.split(/^## /m).find((part) => part.sta
 
 const movementSection = (letter) => sectionOf(render(movementFields()), `7. Waste movement level, column ${letter}`)
 
-const parserAdvice = (parser) => adviceFor(field({ parser }), [], '8. Waste item level').map((record) => record.text)
+const parserAdvice = (parser, parserName) => adviceFor(field({ parser, parserName }), [], '8. Waste item level').map((record) => record.text)
 
 const parserFacts = (patterns, messages = [], lists = {}) => ({ patterns, messages, lists })
 
@@ -292,6 +291,9 @@ describe('spreadsheet validation docs', () => {
       new Map([['xl/worksheets/sheet9.xml', '<x14:dataValidation type="list" allowBlank="1"><xm:sqref>G9:G338 E9:E338</xm:sqref></x14:dataValidation><dataValidation type="list" sqref="B9:B20"/>']])
     )
     expect([...columns].sort()).toEqual(['8. Waste item level:2', '8. Waste item level:5', '8. Waste item level:7'])
+    const sheet = '<x14:dataValidation type="list"><x14:formula1><xm:f>\'Data dropdowns\'!$L$3:$L$18</xm:f></x14:formula1><xm:sqref>G9:G338</xm:sqref></x14:dataValidation>'
+    const sources = dropdownSourcesFromXml('<sheets><sheet name="8. Waste item level" r:id="rId1"/></sheets>', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet9.xml"/></Relationships>', new Map([['xl/worksheets/sheet9.xml', sheet]]))
+    expect(sources.get('8. Waste item level:7')).toBe(12)
     const containers = texts(adviceFor(field({ columnName: 'Type of containers', dropdown: true }), [], '8. Waste item level'))
     expect(containers).toContain('select from dropdown')
   })
@@ -554,27 +556,28 @@ describe('spreadsheet validation docs', () => {
   })
 
   test('describes a comma or semicolon separator', () => {
-    expect(parserAdvice(parserFacts(['/[,;]/']))).toContain('More than one value can be entered, separated by a comma or a semicolon.')
+    expect(parserAdvice(null, 'parseEWCCodes')).toContain('More than one value can be entered, separated by a comma or a semicolon.')
+    expect(parserAdvice(parserFacts(['/[,;]/']))).not.toContain('separated by a comma or a semicolon')
   })
 
   test('describes a semicolon separator', () => {
-    expect(parserAdvice(parserFacts(['/;/']))).toContain('More than one value can be entered, separated by a semicolon.')
-  })
-
-  test('describes a semicolon separator alongside another pattern', () => {
-    expect(parserAdvice(parserFacts(['/;/', '/([^=]*)=(.*)/']))).toContain('More than one value can be entered, separated by a semicolon.')
+    expect(parserAdvice(null, 'parseComponentCodes')).toContain('More than one value can be entered, separated by a semicolon.')
+    expect(parserAdvice(parserFacts(['/;/', '/([^=]*)=(.*)/']))).not.toContain('separated by a semicolon')
   })
 
   test('describes a date parser', () => {
-    expect(parserAdvice(parserFacts(['/\\d{4}/']))).toContain('Example is read as a date written day/month/year. A time can be included. A year-month-day date is also accepted.')
+    expect(parserAdvice(null, 'correctDateTimezone')).toContain('Example is read as a date written day/month/year. A time can be included. A year-month-day date is also accepted.')
+    expect(parserAdvice(parserFacts(['/\\d{4}/']))).not.toContain('day/month/year')
   })
 
   test('describes a square-bracket code parser', () => {
-    expect(parserAdvice(parserFacts(['/\\[/']))).toContain('A code in square brackets at the start of the cell is used. Text after the code is ignored.')
+    expect(parserAdvice(null, 'parseContainerType')).toContain('A code in square brackets at the start of the cell is used. Text after the code is ignored.')
+    expect(parserAdvice(parserFacts(['/\\[/']))).not.toContain('square brackets')
   })
 
   test('describes a hazardous property code parser', () => {
-    expect(parserAdvice(parserFacts(['/HP/']))).toContain('A hazardous property code is written as HP followed by a number. Spaces or underscores between HP and the number are ignored.')
+    expect(parserAdvice(null, 'parseHazCodes')).toContain('A hazardous property code is written as HP followed by a number. Spaces or underscores between HP and the number are ignored.')
+    expect(parserAdvice(parserFacts(['/HP/']))).not.toContain('HP followed by a number')
   })
 
   test('describes weight units from a parser conversion table', () => {
@@ -582,13 +585,13 @@ describe('spreadsheet validation docs', () => {
   })
 
   test('describes a disposal code parser', () => {
-    expect(parserAdvice(parserFacts(['/[A-Z]/'], [], { metricConversions: { g: 'Grams' } }))).toContain(
+    expect(parserAdvice(parserFacts([], [], { metricConversions: { g: 'Grams' } }), 'parseDisposalCodes')).toContain(
       'A code on its own applies to the whole item. Otherwise each entry is a code, an amount, a unit, and whether the amount is estimated, separated by = signs. Several entries are separated by semicolons.'
     )
   })
 
   test('describes a concentration parser', () => {
-    expect(parserAdvice(parserFacts(['/([^=]*)=(.*)/']))).toContain('Each entry is a code or name, an equals sign, and a concentration. Several entries are separated by semicolons.')
+    expect(parserAdvice(null, 'parseComponentNames')).toContain('Each entry is a code or name, an equals sign, and a concentration. Several entries are separated by semicolons.')
   })
 
   test('describes every validation pattern and prefers a real example', () => {
@@ -618,7 +621,8 @@ describe('spreadsheet validation docs', () => {
         columnName: 'POP name & concentration value',
         sheetName: '8. Waste item level',
         apiPath: 'wasteItems.pops.components',
-        parser: parserFacts(['/;/', '/([^=]*)=(.*)/'], ['Cannot parse component codes']),
+        parserName: 'parseComponentCodes',
+        parser: parserFacts([], ['Cannot parse component codes']),
         schema: {
           create: {
             type: 'array',
@@ -796,71 +800,37 @@ describe('spreadsheet validation docs', () => {
     expect(body.body.value).toContain('<strong>Column name:</strong> Site name')
   })
 
-  test('reads the allowed values out of a custom validator', () => {
-    const values = customAllowedValuesFrom({
-      'src/constants/container-types.js': `
-        export const validContainerTypes = [
-          { code: 'BAG', description: 'Bag' },
-          { code: 'BAL', description: 'Bale' }
-        ]
-        export const isValidContainerType = (containerType) => validContainerTypes.map(({ code }) => code).includes(containerType)
-      `,
-      'src/constants/codes.js': `
-        export const validCodes = [
-          { code: 'END', name: 'Endosulfan' },
-          { code: 'HCBD', name: 'Hexachlorobutadiene' }
-        ]
-        export const isValidCode = (code) => validCodes.some((item) => item.code === code)
-      `,
-      'src/schemas/waste.js': `
-        import { isValidContainerType } from '../constants/container-types.js'
-        import { isValidCode } from '../constants/codes.js'
-        const reasons = ['ON_SITE', 'HOUSEHOLD']
-        const validateContainerType = (value, helpers) => {
-          if (!isValidContainerType(value)) {
-            return helpers.error('InvalidValue.containerType')
-          }
-          return value
-        }
-        const validateReason = (value) => reasons.includes(value)
-        const validateMovement = (value) => reasons.includes(value.reasonForNoConsignmentCode)
-        export const wasteItemsSchema = Joi.object({
-          typeOfContainers: Joi.string().custom(validateContainerType, 'Container type validation'),
-          reason: Joi.string().custom(validateReason),
-          code: Joi.string().custom((value, helpers) => {
-            if (!isValidCode(value)) {
-              return helpers.error('InvalidValue.popCode')
-            }
-            return value
-          }),
-          movement: Joi.object({}).custom(validateMovement)
-        })
-      `
+  test('says to select yes or no when the template list is yes and no', () => {
+    const values = dropdownValuesByColumn((row, column) => {
+      const grid = { 3: { 16: 'Yes' }, 4: { 16: 'No' } }
+      return grid[row]?.[column] ?? ''
     })
-    expect(values.typeOfContainers).toEqual(['BAG', 'BAL'])
-    expect(values.reason).toEqual(['ON_SITE', 'HOUSEHOLD'])
-    expect(values.code).toEqual(['END', 'HCBD'])
-    expect(values.movement).toBeUndefined()
-  })
-
-  test('includes the custom validator list in the field checks', () => {
-    const containers = texts(
+    expect(values.get(16)).toEqual(['Yes', 'No'])
+    const fields = joinSpreadsheetFields({
+      catalogueEntry: {
+        worksheets: {
+          '8. Waste item level': {
+            target: 'items',
+            mapping: [null, null, null, null, null, null, null, null, null, null, { path: ['weight', 'isEstimate'], parserName: null }]
+          }
+        },
+        transformRules: []
+      },
+      cellText: (_sheet, row, column) => (row === 6 && column === 10 ? 'Is the waste weight estimated?' : ''),
+      createDescribed: {},
+      updateDescribed: {},
+      parsers: {},
+      dropdownColumns: new Set(['8. Waste item level:10']),
+      dropdownSources: new Map([['8. Waste item level:10', 16]]),
+      dropdownValues: values
+    })
+    const estimate = texts(
       adviceFor(
-        field({
-          columnName: 'Type of containers',
-          apiPath: 'wasteItems.typeOfContainers',
-          customAllowedValues: { typeOfContainers: ['BAG', 'BAL'] },
-          schema: { create: { type: 'string', rules: [{ name: 'custom' }] } }
-        }),
-        [],
+        fields.find((item) => item.columnName === 'Is the waste weight estimated?'),
+        fields,
         '8. Waste item level'
       )
     )
-    expect(containers).toContain('The upload accepts: BAG, BAL.')
-  })
-
-  test('says to select yes or no when the dropdown is a yes or no list', () => {
-    const estimate = texts(adviceFor(field({ columnName: 'Is the waste weight estimated?', dropdown: true, parser: parserFacts([], [], { estVals: ['yes'], actVals: ['no'] }) }), [], '8. Waste item level'))
     expect(estimate).toContain('Select yes or no from the dropdown')
     expect(estimate).not.toContain('select from dropdown')
   })
@@ -909,45 +879,14 @@ describe('spreadsheet validation docs', () => {
     expect(item.filter((entry) => entry.column === 'B').map((entry) => entry.text)).toEqual(['It must match column C on 7', 'Excel has changed Your unique reference into a date format, so it doesn’t match on 7 and 8'])
   })
 
-  test('leaves the official EWC and POP catalogues out of the checks', () => {
-    const ewc = texts(
-      adviceFor(
-        field({
-          columnName: 'EWC code',
-          apiPath: 'wasteItems.ewcCodes',
-          customAllowedValues: { ewcCodes: ['010101', '010102'] },
-          schema: { create: { type: 'array', items: [{ type: 'string', rules: [{ name: 'custom' }] }] } }
-        }),
-        [],
-        '8. Waste item level'
-      )
-    )
-    expect(ewc.join('\n')).not.toContain('010101')
-    const pops = texts(
-      adviceFor(
-        field({
-          columnName: 'POP code & concentration value',
-          apiPath: 'wasteItems.pops.components',
-          customAllowedValues: { code: ['END', 'HCBD'] },
-          schema: { create: { type: 'array', items: [{ type: 'object', keys: { code: { type: 'string', rules: [{ name: 'custom' }] } } }] } }
-        }),
-        [],
-        '8. Waste item level'
-      )
-    )
-    expect(pops.join('\n')).not.toContain('The upload accepts: END, HCBD.')
-  })
-
-  test('reads bracketed dropdown labels as examples and leaves out the code list', () => {
-    const lists = dropdownListsFromCells((row, column) => {
+  test('reads bracketed dropdown labels as examples', () => {
+    const values = dropdownValuesByColumn((row, column) => {
       const grid = {
-        2: { 12: 'Type of containers', 16: 'Weight estimated' },
-        3: { 12: '[BAG] Bag / Sack (for example,rubble bag, refuse sack)', 16: 'Yes' },
-        4: { 12: '[BAL] Bale', 16: 'No' }
+        3: { 12: '[BAG] Bag / Sack (for example,rubble bag, refuse sack)' },
+        4: { 12: '[BAL] Bale' }
       }
       return grid[row]?.[column] ?? ''
     })
-    expect([...lists.keys()]).toEqual(['Type of containers', 'Weight estimated'])
     const fields = joinSpreadsheetFields({
       catalogueEntry: {
         worksheets: {
@@ -959,18 +898,14 @@ describe('spreadsheet validation docs', () => {
         transformRules: []
       },
       cellText: (_sheet, row, column) => (row === 6 && column === 7 ? 'Type of containers' : row === 7 && column === 7 ? 'For example, large industrial skips' : ''),
-      createDescribed: {
-        type: 'object',
-        keys: { wasteItems: { type: 'array', items: [{ type: 'object', keys: { typeOfContainers: { type: 'string', rules: [{ name: 'custom' }] } } }] } }
-      },
+      createDescribed: {},
       updateDescribed: {},
       parsers: {},
-      customAllowedValues: { typeOfContainers: ['BAG', 'BAL'] },
-      dropdownLists: lists
+      dropdownSources: new Map([['8. Waste item level:7', 12]]),
+      dropdownValues: values
     })
     const containers = fields.find((item) => item.columnName === 'Type of containers')
     expect(containers.examples).toEqual(['For example, large industrial skips', '[BAG] Bag / Sack (for example,rubble bag, refuse sack)', '[BAL] Bale'])
-    expect(texts(adviceFor(containers, fields, '8. Waste item level')).join('\n')).not.toContain('The upload accepts: BAG, BAL.')
     expect(sectionOf(render(fields), '8. Waste item level, column G')).toContain('[BAG] Bag / Sack (for example,rubble bag, refuse sack)')
   })
 

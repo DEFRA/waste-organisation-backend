@@ -169,7 +169,10 @@ export const messageCatalogFrom = (utils) => {
   return catalog
 }
 
-const catalogueLists = new Set(['ewcCodes', 'code'])
+const yesNoList = (values) => {
+  const words = values.map((value) => value.toLowerCase())
+  return words.includes('yes') && words.includes('no') && words.every((word) => word === 'yes' || word === 'no')
+}
 
 export const joinSpreadsheetFields = ({
   catalogueEntry,
@@ -180,9 +183,9 @@ export const joinSpreadsheetFields = ({
   customConstants = {},
   messageCatalog = {},
   patternSamples = [],
-  customAllowedValues = {},
   dropdownColumns = new Set(),
-  dropdownLists = new Map(),
+  dropdownSources = new Map(),
+  dropdownValues = new Map(),
   customErrors = []
 }) => {
   const fields = []
@@ -204,9 +207,11 @@ export const joinSpreadsheetFields = ({
       const createNode = createChain.at(-1) ?? null
       const updateNode = updateChain.at(-1) ?? null
       const description = textAt(cellText, sheetName, headerRows.description, index)
-      const parser = parsers[entry?.parserName] ?? null
+      const parserName = entry?.parserName ?? null
+      const parser = parsers[parserName] ?? null
       const columnName = textAt(cellText, sheetName, headerRows.columnName, index)
-      const dropdownLabels = (dropdownLists.get(columnName) ?? []).filter((value) => value.startsWith('['))
+      const values = dropdownValues.get(dropdownSources.get(`${sheetName}:${index}`)) ?? []
+      const dropdownLabels = values.filter((value) => value.startsWith('['))
       const examples = [...new Set([...exampleSentences(description), ...dropdownLabels])]
       fields.push({
         sheetName,
@@ -218,6 +223,7 @@ export const joinSpreadsheetFields = ({
         errorColumn: index === 1 && empty,
         presence: { create: presenceOf(createNode), update: presenceOf(updateNode) },
         parser,
+        parserName,
         rules: (catalogueEntry.transformRules ?? []).filter((rule) => applies(rule, worksheet, entry, index)),
         schema: { create: createNode, update: updateNode },
         ancestors: chain.slice(0, -1),
@@ -229,8 +235,8 @@ export const joinSpreadsheetFields = ({
           .filter((value) => value instanceof RegExp),
         patternSamples: [...patternSamples, ...(customConstants[apiPath]?.samples ?? [])],
         customConstants: hasCustom(createNode) || hasCustom(updateNode) ? customErrorMessages(customConstants[apiPath]) : [],
-        customAllowedValues,
         dropdown: dropdownColumns.has(`${sheetName}:${index}`),
+        yesNoDropdown: yesNoList(values),
         dropdownLabels,
         customErrors: customErrors.filter((item) => item.sheetName === sheetName && item.column === columnLetters(index)).map((item) => item.text),
         examples
@@ -502,26 +508,6 @@ const schemaSentences = (field, fields) => {
         lines.push(check(`The upload accepts: ${values.join(', ')}.`))
       }
     }
-    const customValues = (node.rules ?? []).some((rule) => rule.name === 'custom')
-      ? field.customAllowedValues?.[
-          path
-            .split('.')
-            .filter((part) => part !== '*')
-            .at(-1)
-        ]
-      : null
-    if (
-      customValues?.length &&
-      !catalogueLists.has(
-        path
-          .split('.')
-          .filter((part) => part !== '*')
-          .at(-1)
-      ) &&
-      !field.dropdownLabels?.length
-    ) {
-      lines.push(check(`The upload accepts: ${customValues.join(', ')}.`))
-    }
     const stated = new Set()
     for (const rule of node.rules ?? []) {
       const template = messageTemplate(rule.message)
@@ -602,8 +588,7 @@ export const adviceFor = (field, fields, itemSheetName) => {
   }
   const lines = []
   if (field.dropdown) {
-    const yesOrNo = field.parser?.lists?.trueVals || field.parser?.lists?.estVals
-    lines.push(check(yesOrNo ? 'Select yes or no from the dropdown' : 'select from dropdown'))
+    lines.push(check(field.yesNoDropdown ? 'Select yes or no from the dropdown' : 'select from dropdown'))
   }
   for (const name of ['estVals', 'actVals', 'trueVals', 'falseVals']) {
     const values = field.parser?.lists?.[name]
@@ -611,7 +596,7 @@ export const adviceFor = (field, fields, itemSheetName) => {
       lines.push(check(listSentence(name, formatList(values), field.columnName)))
     }
   }
-  lines.push(...parserSentences(field.parser, field.columnName))
+  lines.push(...parserSentences(field.parser, field.columnName, field.parserName))
   for (const message of field.parser?.messages ?? []) {
     lines.push(messageRecord(message, field.columnName, itemSheetName))
   }

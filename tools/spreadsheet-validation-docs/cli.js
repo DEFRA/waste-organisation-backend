@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { access, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parseArgs, promisify } from 'node:util'
@@ -12,8 +12,7 @@ import { cellValueText, customErrors, customValidationExports, outputRelativePat
 import { customConstantsFrom, joinSpreadsheetFields, messageCatalogFrom } from './schema-advice.js'
 import { patternSamplesFrom } from './patterns.js'
 import { assertPublishVariables, publishMarkdown } from './confluence.js'
-import { customAllowedValuesFrom } from './custom-values.js'
-import { dropdownColumnsFromWorkbook, dropdownListsFromCells } from './dropdowns.js'
+import { dropdownColumnsFromWorkbook, dropdownValuesByColumn } from './dropdowns.js'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = path.resolve(import.meta.dirname, '../..')
@@ -94,8 +93,8 @@ const readTemplateWorkbook = async (workbookPath) => {
     return cellValueText(worksheet.getRow(row).getCell(column).value)
   }
   const dropdownSheet = workbook.getWorksheet('Data dropdowns')
-  const dropdownLists = dropdownListsFromCells((row, column) => (dropdownSheet ? cellValueText(dropdownSheet.getRow(row).getCell(column).value) : ''))
-  return { templateKey, cellText, dropdownLists }
+  const dropdownValues = dropdownValuesByColumn((row, column) => (dropdownSheet ? cellValueText(dropdownSheet.getRow(row).getCell(column).value) : ''))
+  return { templateKey, cellText, dropdownValues }
 }
 
 const main = async () => {
@@ -133,18 +132,10 @@ const main = async () => {
         sources[file] = await readFile(path.join(utilsPackage, file), 'utf8')
       }
     }
-    const utilsSources = {}
-    for (const folder of ['src/schemas', 'src/constants']) {
-      for (const name of await readdir(path.join(utilsPackage, folder))) {
-        if (name.endsWith('.js') && !name.endsWith('.test.js')) {
-          const relative = `${folder}/${name}`
-          utilsSources[relative] = await readFile(path.join(utilsPackage, relative), 'utf8')
-        }
-      }
-    }
     const Joi = await importJoi(utilsDir)
     const { catalogue, parsers } = await readOrganisationRulesFrom(orgDir)
-    const { templateKey, cellText, dropdownLists } = await readTemplateWorkbook(workbookPath)
+    const { templateKey, cellText, dropdownValues } = await readTemplateWorkbook(workbookPath)
+    const { columns: dropdownColumns, sources: dropdownSources } = await dropdownColumnsFromWorkbook(workbookPath)
     const catalogueEntry = catalogue[templateKey === 'Report receipt of waste v1.1' ? 'Report receipt of waste' : templateKey]
     if (catalogueEntry == null) {
       throw new Error(`Unknown template key '${templateKey}'`)
@@ -164,9 +155,9 @@ const main = async () => {
       customConstants: customConstantsFrom(utils, sources),
       messageCatalog: messageCatalogFrom(utils),
       patternSamples: patternSamplesFrom(utils),
-      customAllowedValues: customAllowedValuesFrom(utilsSources),
-      dropdownColumns: await dropdownColumnsFromWorkbook(workbookPath),
-      dropdownLists,
+      dropdownColumns,
+      dropdownSources,
+      dropdownValues,
       customErrors
     })
     const markdown = buildSpreadsheetValidationMarkdown({
